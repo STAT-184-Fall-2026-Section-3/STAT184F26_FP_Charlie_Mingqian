@@ -2,3 +2,5 @@
 .Rhistory
 .RData
 .Ruserdata
+data/drinks.csv
+.DS_Store
