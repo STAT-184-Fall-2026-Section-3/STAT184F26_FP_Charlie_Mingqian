@@ -43,4 +43,3 @@ ggplot(
   theme(
     text = element_text(size = 14)
   )
-  

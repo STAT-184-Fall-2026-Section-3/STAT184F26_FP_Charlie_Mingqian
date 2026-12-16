@@ -1,4 +1,5 @@
 library(dplyr)
+library(knitr)
 
 drinksStats <- gdp_vs_drinks_by_alc_type %>%
   pivot_wider(
@@ -7,14 +8,14 @@ drinksStats <- gdp_vs_drinks_by_alc_type %>%
   ) %>%
   arrange(`GDP per Capita`)
 
-countryCount <- nrow(drinks_gdp_table)
+countryCount <- nrow(drinksStats)
 groupSize <- countryCount %/% 4
 topUpperGroupRow <- countryCount - groupSize + 1
 
-lowGDPcountries <- drinks_gdp_table[1:groupSize, ]
-highGDPcountries <- drinks_gdp_table[topUpperGroupRow:countryCount, ]
+lowGDPcountries <- drinksStats[1:groupSize, ]
+highGDPcountries <- drinksStats[topUpperGroupRow:countryCount, ]
 
-drinkStats <- data.frame(
+drinksStats <- data.frame(
   Drink = c("Beer", "Spirits", "Wine"),
   Low_GDP_Median = c(
     median(lowGDPcountries$Beer, na.rm = TRUE),
@@ -29,6 +30,14 @@ drinkStats <- data.frame(
 ) %>%
   mutate(Difference = High_GDP_Median - Low_GDP_Median)
 
-View(drinkStats)
+knitr::kable(
+  drinksStats,
+  col.names = c("Drink", "Lowest 40", "Highest 40", "Difference"),
+  digits = 1
+)
+  
+  
+
+
 
   

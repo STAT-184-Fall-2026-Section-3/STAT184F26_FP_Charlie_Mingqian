@@ -25,6 +25,7 @@ gdp_vs_drinks_by_alc_type <- left_join(
   ) %>%
   select(Country, `GDP per Capita`, `Drink Type`, Servings)
 
+
 ggplot(
   data = gdp_vs_drinks_by_alc_type,
   mapping = aes(
