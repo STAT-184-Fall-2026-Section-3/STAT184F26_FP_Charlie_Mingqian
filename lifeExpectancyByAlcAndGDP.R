@@ -45,6 +45,7 @@ country_total_info <- country_by_alc_level %>%
     countries = n(),
     .groups = "drop"
   )
+
 ggplot(
   data = country_total_info,
   mapping = aes(
