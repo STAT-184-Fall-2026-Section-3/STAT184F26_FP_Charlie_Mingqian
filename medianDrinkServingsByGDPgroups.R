@@ -7,14 +7,14 @@ drinksStats <- gdp_vs_drinks_by_alc_type %>%
   ) %>%
   arrange(`GDP per Capita`)
 
-countryCount <- nrow(drinks_gdp_table)
+countryCount <- nrow(drinksStats)
 groupSize <- countryCount %/% 4
 topUpperGroupRow <- countryCount - groupSize + 1
 
-lowGDPcountries <- drinks_gdp_table[1:groupSize, ]
-highGDPcountries <- drinks_gdp_table[topUpperGroupRow:countryCount, ]
+lowGDPcountries <- drinksStats[1:groupSize, ]
+highGDPcountries <- drinksStats[topUpperGroupRow:countryCount, ]
 
-drinkStats <- data.frame(
+drinksStats <- data.frame(
   Drink = c("Beer", "Spirits", "Wine"),
   Low_GDP_Median = c(
     median(lowGDPcountries$Beer, na.rm = TRUE),
@@ -29,6 +29,38 @@ drinkStats <- data.frame(
 ) %>%
   mutate(Difference = High_GDP_Median - Low_GDP_Median)
 
-View(drinkStats)
+drinksVisualData <- drinksStats %>%
+  rename(
+    `Bottom quarter` = Low_GDP_Median,
+    `Top quarter` = High_GDP_Median
+  ) %>%
+  pivot_longer(
+    cols = `Bottom quarter`:`Top quarter`,
+    names_to = "GDP_Group",
+    values_to = "Median_Servings"
+  )
+
+ggplot(
+  data = drinksVisualData,
+  mapping = aes(x = Median_Servings, y = Drink)
+) +
+  geom_line(
+    aes(group = Drink),
+    color = "#BC204B"
+  ) +
+  geom_point(
+    aes(color = GDP_Group),
+    size = 3.5
+  ) +
+  scale_color_manual(
+    values = c("#1E407C", "#006D77")
+  ) +
+  labs(
+    title = "Median Drink Servings by GDP per Capita",
+    x = "Median servings",
+    y = "Drink type",
+    color = "GDP per Capita group"
+  ) +
+  theme_bw()
 
   
