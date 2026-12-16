@@ -13,10 +13,6 @@ drinks_columns <- drinks_table %>%
   select(country, total_litres_of_pure_alcohol) %>%
   rename(Country = country, "Total Litres of Alcohol" = total_litres_of_pure_alcohol)
 
-wb_columns <- wb_raw %>%
-  select(country, gdp_pc) %>%
-  rename(Country = country, "GDP per Capita" = gdp_pc)
-
 
 # wdi data
 wb_raw <- WDI(
@@ -27,6 +23,11 @@ wb_raw <- WDI(
   extra = TRUE
 )
 
+wb_columns <- wb_raw %>%
+  select(country, gdp_pc) %>%
+  rename(Country = country, "GDP per Capita" = gdp_pc)
+
+View(wb_raw)
 wb <- wb_raw %>%
   filter(region != "Aggregates") %>%             # drop "World", "Euro area", etc.
   select(iso3c, gdp_pc, life_exp, region, income)
