@@ -1,9 +1,10 @@
-install.packages(c("WDI", "readxl", "dplyr", "readr", "janitor"))
+install.packages(c("WDI", "readxl", "dplyr", "readr", "janitor", "countrycode"))
 library(WDI)
 library(readxl)
 library(dplyr)
 library(readr)
 library(janitor)
+library(countrycode)
 
 dir.create("data", showWarnings = FALSE)
 
@@ -36,7 +37,7 @@ wb <- wb_raw %>%
 pew_raw <- read_csv("data/Religious_Composition_by_Country_2010-2050(rounded_population).csv")
 
 pew <- pew_raw %>%
-  filter(level==1, Year=2010) %>%
+  filter(level==1, Year==2010) %>%
   mutate(across(Christians:`All Religions`,
                 ~ parse_number(str_replace(.x, "<10,000", "0")))) %>%
   mutate(pct_christian    = Christians   / `All Religions` * 100,

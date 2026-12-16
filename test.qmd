@@ -1,0 +1,111 @@
+```{r}
+#| label: verify-report-calculations
+#| include: false
+
+# Methods: Country counts, duplicate matches, and missing alcohol values
+nrow(drinks_table)
+nrow(gdp_total_alcohol_consumption)
+nrow(drinks_table) - nrow(gdp_total_alcohol_consumption)
+
+gdp_total_alcohol_consumption %>%
+  group_by(Country) %>%
+  summarize(rows = n(), .groups = "drop") %>%
+  filter(rows != 1)
+
+gdp_total_alcohol_consumption %>%
+  filter(is.na(`Total Litres of Alcohol`))
+
+# Figure 1: Inspect the spread and recorded zeros
+gdp_total_alcohol_consumption %>%
+  select(Country, `GDP per Capita`, `Total Litres of Alcohol`) %>%
+  arrange(`GDP per Capita`) %>%
+  View()
+
+gdp_total_alcohol_consumption %>%
+  filter(`Total Litres of Alcohol` == 0) %>%
+  arrange(`GDP per Capita`) %>%
+  View()
+
+# Figure 2: Check the records in each drink panel
+gdp_vs_drinks_by_alc_type %>%
+  group_by(`Drink Type`) %>%
+  summarize(rows = n(), .groups = "drop")
+
+gdp_vs_drinks_by_alc_type %>%
+  group_by(Country, `Drink Type`) %>%
+  summarize(rows = n(), .groups = "drop") %>%
+  filter(rows != 1)
+
+gdp_vs_drinks_by_alc_type %>%
+  filter(is.na(Servings))
+
+# Figure 3 and Table 1: Check quarter sizes
+countryCount
+groupSize
+nrow(lowGDPcountries)
+nrow(highGDPcountries)
+countryCount - nrow(lowGDPcountries) - nrow(highGDPcountries)
+
+# Figure 3 and Table 1: Recalculate the medians and gaps
+lowGDPcountries %>%
+  summarize(
+    Beer = median(Beer, na.rm = TRUE),
+    Spirits = median(Spirit, na.rm = TRUE),
+    Wine = median(Wine, na.rm = TRUE)
+  )
+
+highGDPcountries %>%
+  summarize(
+    Beer = median(Beer, na.rm = TRUE),
+    Spirits = median(Spirit, na.rm = TRUE),
+    Wine = median(Wine, na.rm = TRUE)
+  )
+
+drinksStats %>%
+  mutate(
+    Recalculated_Gap = High_GDP_Median - Low_GDP_Median,
+    Check = Recalculated_Gap - Difference
+  ) %>%
+  arrange(Difference)
+
+# Figure 4: Check sample size and missing values
+nrow(country_data)
+
+country_data %>%
+  filter(is.na(`GDP per Capita`))
+
+country_data %>%
+  filter(is.na(`Total Litres of Alcohol`))
+
+country_data %>%
+  filter(is.na(life_exp))
+
+# Figure 4: Recalculate GDP and alcohol cutoffs
+quantile(country_data$`GDP per Capita`, probs = c(1/3, 2/3))
+
+country_by_gdp_level %>%
+  group_by(GDP_group) %>%
+  summarize(
+    alcohol_cutoff = median(`Total Litres of Alcohol`),
+    countries = n(),
+    .groups = "drop"
+  )
+
+# Figure 4: Recalculate the six group means and sample sizes
+country_by_alc_level %>%
+  group_by(GDP_group, alc_group) %>%
+  summarize(
+    mean_life_expect = mean(life_exp),
+    countries = n(),
+    .groups = "drop"
+  )
+
+# Figure 4: Calculate higher minus lower alcohol within each GDP group
+country_total_info %>%
+  select(GDP_group, alc_group, mean_life_expect) %>%
+  pivot_wider(
+    names_from = alc_group,
+    values_from = mean_life_expect
+  ) %>%
+  mutate(Gap_Years = `High Alcohol` - `Low Alcohol`)
+```
