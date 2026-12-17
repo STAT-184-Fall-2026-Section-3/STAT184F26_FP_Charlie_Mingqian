@@ -1,0 +1,555 @@
+---
+title: "Drinking Patterns Across Countries"
+subtitle: "STAT 184 Final Project"
+author: "Charlie Houchen and Mingqian Li"
+date: "12/15/2026"
+format: pdf
+execute:
+  echo: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+# R style guide: Tidyverse Style Guide.
+```
+
+## Introduction
+
+We used country-level data to examine how drinking patterns vary across countries. We first looked at whether countries with higher GDP per capita consume more alcohol and whether that pattern differs for beer, wine, and spirits. We also examined how the share of each country’s population that is Muslim relates to total alcohol consumption. Finally, we compared mean life expectancy between countries with lower and higher alcohol consumption within each GDP group.
+
+1.  Do countries with higher GDP per capita report higher alcohol consumption, and does the pattern differ by drink type?
+2.  How is the Muslim share of a country's population associated with total alcohol consumption?
+3.  Does the association between alcohol consumption and life expectancy look similar within lower and higher GDP groups?
+
+## Data Sources and FAIR Principles
+
+We used country-level data from 2010, with each country as one case.
+
+| Source | Information used | How we accessed the data |
+|------------------------|------------------------|------------------------|
+| FiveThirtyEight Alcohol Consumption | Reported beer, spirits, and wine servings and total litres of pure alcohol. These statistics came from the WHO Global Information System on Alcohol and Health, which tracks alcohol consumption across countries. | We downloaded `drinks.csv` from the [FiveThirtyEight data repository](https://github.com/fivethirtyeight/data/tree/master/alcohol-consumption). |
+| World Bank World Development Indicators | GDP per Capita in USD and life expectancy in years. We used these numbers to compare economic factors and life expectancy across countries. | We got the 2010 values through the `WDI` package in R. |
+| Pew Research Center religious composition data | Estimated counts of people in each religious group by country. We used the 2010 counts to calculate the Muslim proportion of each country's population. | We imported the rounded population counts CSV into R. |
+
+Pew reports estimates of how many people belong to each religious group. To find the percentage of each country’s population that was Muslim in 2010, we divided the estimated Muslim population by the total in the “All Religions” column and multiplied by 100.
+
+To support the FAIR principles, we documented where each dataset came from, how we accessed it, and the year and units of the data we used. We also explained how we matched records by country, handled missing values, and defined our comparison groups. This makes it easier for another team to find the same data and reproduce or build on our analysis.
+
+## Methods
+
+### Matching and cleaning the data
+
+We matched the alcohol consumption data to the World Bank data by country name. We excluded countries without a GDP per Capita value after the match, including those with no matching World Bank record. When calculating median servings, we kept recorded zeros and left out missing values. All countries in the life expectancy comparison had values for GDP per capita, total alcohol consumption, and life expectancy.
+
+For the Pew data, we kept only country-level records from 2010. We treated counts reported as less than 10,000 as zero. We then divided the estimated Muslim population by the total in the “All Religions” column and multiplied by 100 to calculate the percentage of each country’s population that was Muslim. We converted country names to three letter codes and excluded records that could not be assigned a code.
+
+We joined the Pew and World Bank data to the alcohol data using these codes. We classified a country as Muslim majority or Christian majority if more than 50% of its population belonged to that group, and as no majority / other otherwise.
+
+### GDP and beverage consumption
+
+We first compared GDP per Capita with total alcohol consumption in @fig-gdp-total. We then reshaped the beverage data and plotted beer, spirits, and wine servings separately on the same axis scales in @fig-gdp-drinks.
+
+For @fig-drink-medians, we ranked 161 eligible countries by GDP per capita. We compared the lowest 40 with the highest 40 and left out the middle 81. For each beverage, we calculated median reported servings in both groups. We measured the gap by subtracting the lower GDP median from the higher GDP median.
+
+### GDP, alcohol consumption, and life expectancy
+
+For @fig-life-expectancy, we divided 161 countries into three groups using the 1/3 and 2/3 percentiles of GDP per Capita. The cutoffs were about 2,685.23 and 8,863.92 U.S. dollars. Countries at or below the first cutoff were in the low GDP group. Those above the first cutoff and at or below the second were in the middle GDP group. Countries above the second cutoff were in the high GDP group.
+
+We calculated the median total alcohol consumption within each GDP group. The medians were 1.75 litres for low GDP, 4.4 litres for middle GDP, and 8.2 litres for high GDP. Within each group, countries at or below the median were classified as lower drinking, and countries above it were classified as higher drinking. We then calculated mean life expectancy for each of the six groups. The lower and higher drinking groups had 27 and 27 countries for low GDP, 27 and 26 for middle GDP, and 28 and 26 for high GDP.
+
+```{r}
+#| label: prepare-data
+#| include: false
+library(ggplot2)
+library(tidyverse)
+library(WDI)
+library(readxl)
+library(dplyr)
+library(readr)
+library(janitor)
+library(stringr)
+library(countrycode)
+
+dir.create("data", showWarnings = FALSE)
+
+drinks_table <- read.csv("data/drinks.csv")
+
+drinks_columns <- drinks_table %>%
+  select(country, total_litres_of_pure_alcohol) %>%
+  rename(Country = country, "Total Litres of Alcohol" = total_litres_of_pure_alcohol)
+
+
+# wdi data
+wb_raw <- WDI(
+  country   = "all",
+  indicator = c(gdp_pc = "NY.GDP.PCAP.CD",   # GDP per capita, current US$
+                life_exp = "SP.DYN.LE00.IN"),  # life expectancy at birth
+  start = 2010, end = 2010,
+  extra = TRUE
+)
+
+wb_columns <- wb_raw %>%
+  select(country, gdp_pc) %>%
+  rename(Country = country, "GDP per Capita" = gdp_pc)
+
+wb <- wb_raw %>%
+  filter(region != "Aggregates") %>%             # drop "World", "Euro area", etc.
+  select(iso3c, gdp_pc, life_exp, region, income)
+
+# pew data
+pew_raw <- read_csv("data/Religious_Composition_by_Country_2010-2050(rounded_population).csv")
+
+pew <- pew_raw %>%
+  filter(level==1, Year==2010) %>%
+  mutate(across(Christians:`All Religions`,
+                ~ parse_number(str_replace(.x, "<10,000", "0")))) %>%
+  mutate(pct_christian = Christians / `All Religions` * 100,
+         pct_muslim = Muslims / `All Religions` * 100,
+         pct_unaffiliated = Unaffiliated / `All Religions` * 100) %>%
+  mutate(iso3c = countrycode(Country, origin = "country.name", destination = "iso3c")) %>%
+  filter(!is.na(iso3c)) %>%
+  select(iso3c, Country, Region, pct_christian, pct_muslim, pct_unaffiliated)
+
+drinks <- read_csv("data/drinks.csv") %>%
+  mutate(iso3c = countrycode(country, origin = "country.name", destination = "iso3c")) %>%
+  filter(!is.na(iso3c))
+  
+
+alcohol <- drinks %>%
+  left_join(wb,  by = "iso3c") %>%
+  left_join(pew, by = "iso3c") %>%
+  mutate(income = factor(income, levels = c("Low income", "Lower middle income",
+                                            "Upper middle income", "High income")))
+```
+
+## Results
+
+### GDP and alcohol consumption
+
+@fig-gdp-total compares GDP per capita with total alcohol consumption across countries.
+
+```{r}
+#| label: fig-gdp-total
+#| fig-cap: "Total alcohol consumption by GDP per capita. Each point represents one country."
+library(dplyr)
+
+drinks_table <- read.csv("data/drinks.csv")
+
+drinks_columns <- drinks_table %>%
+  select(country, total_litres_of_pure_alcohol) %>%
+  rename(Country = country, "Total Litres of Alcohol" = total_litres_of_pure_alcohol)
+
+wb_columns <- wb_raw %>%
+  select(country, gdp_pc) %>%
+    rename(
+    Country = country,
+    "GDP per Capita" = gdp_pc
+  )
+gdp_total_alcohol_consumption <- left_join(
+  x = drinks_columns,
+  y = wb_columns,
+  by = join_by(
+    Country == Country
+  )
+) %>%
+  filter(
+    !is.na(`GDP per Capita`)
+  )
+
+ggplot(
+  data = gdp_total_alcohol_consumption,
+  mapping = aes(
+    x = `GDP per Capita`,
+    y = `Total Litres of Alcohol`
+  )
+) + 
+  geom_point(
+    size = 1.5, 
+    alpha = 0.6,
+    color = "#1E407C"
+    ) +
+  labs(
+    title = "GDP per Capita by Total Alcohol Consumption",
+    x = "GDP per Capita",
+    y = "Total Litres of Alcohol"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(size = 14)
+  )
+
+```
+
+@fig-gdp-log shows the same comparison with GDP per capita on a log scale and a fitted trend line.
+
+```{r}
+#| label: fig-gdp-log
+#| fig-cap: "Total alcohol consumption by GDP per capita (log scale), with a linear trend line."
+
+ggplot(alcohol, aes(x = gdp_pc, y = total_litres_of_pure_alcohol)) +
+  geom_point(alpha = 0.6) +
+geom_smooth(method = "lm", se = FALSE) +
+  scale_x_log10(labels = scales::label_dollar()) +
+  labs(
+    title = "Richer countries drink more",
+    x = "GDP per capita, 2010 (log scale)",
+    y = "Litres of pure alcohol per person"
+    ) +
+  theme_minimal()
+```
+
+On a log scale, alcohol consumption rose steadily with GDP per capita, though many countries sat well below the trend line.
+Reported alcohol consumption varied widely among countries with similar GDP per capita, especially at the lower end of the GDP range. Some countries with higher GDP per capita also reported little or no alcohol consumption.
+
+### Does the type of drink matter?
+
+@fig-gdp-drinks shows how reported servings of beer, spirits, and wine vary across countries. All three panels use the same axis scales so the patterns can be compared directly. We then compared median servings for each beverage between the 40 countries with the lowest GDP per capita and the 40 with the highest.
+
+```{r}
+#| label: fig-gdp-drinks
+#| fig-cap: "Reported beer, spirits, and wine servings by GDP per capita."
+library(dplyr)
+
+drinks_table <- read.csv("data/drinks.csv")
+
+drinks_by_alc_type <- drinks_table %>%
+    rename(
+    Country = country,
+    Beer = beer_servings,
+    Spirit = spirit_servings,
+    Wine = wine_servings
+  ) %>%
+  pivot_longer(
+    cols = Beer:Wine,
+    names_to = "Drink Type",
+    values_to = "Servings"
+  ) %>%
+  select(Country, `Drink Type`, Servings)
+
+gdp_vs_drinks_by_alc_type <- left_join(
+  x = drinks_by_alc_type,
+  y = wb_columns,
+  by = join_by(
+    Country == Country
+  )
+) %>%
+  filter(
+    !is.na(`GDP per Capita`)
+  ) %>%
+  select(Country, `GDP per Capita`, `Drink Type`, Servings)
+
+
+ggplot(
+  data = gdp_vs_drinks_by_alc_type,
+  mapping = aes(
+    x = `GDP per Capita`,
+    y = Servings,
+  )
+) +
+  geom_point(
+    size = 1.5,
+    alpha = 0.6,
+    color = "#BC204B"
+  ) +
+  facet_grid(~`Drink Type`) +
+  scale_x_continuous(n.breaks = 3) + 
+  labs(
+    title = "Drink Servings by GDP per Capita",
+    x = "GDP per capita",
+    y = "Servings"
+  ) +
+  theme_bw() +
+  theme(
+    text = element_text(size = 14)
+  )
+```
+
+@fig-drink-medians shows the size of the gap for each beverage, and @tbl-drink-medians gives the exact values.
+
+```{r}
+#| label: fig-drink-medians
+#| fig-cap: "Median drink servings in the lowest and highest 40 countries by GDP per capita."
+
+library(dplyr)
+
+drinks_stats <- gdp_vs_drinks_by_alc_type %>%
+  pivot_wider(
+    names_from = `Drink Type`,
+    values_from = Servings
+  ) %>%
+  arrange(`GDP per Capita`)
+
+country_count <- nrow(drinks_stats)
+group_size <- country_count %/% 4
+top_upper_group_row <- country_count - group_size + 1
+
+low_gdp_countries <- drinks_stats[1:group_size, ]
+high_gdp_countries <- drinks_stats[top_upper_group_row:country_count, ]
+
+drinks_stats <- data.frame(
+  Drink = c("Beer", "Spirits", "Wine"),
+  low_gdp_median = c(
+    median(low_gdp_countries$Beer, na.rm = TRUE),
+    median(low_gdp_countries$Spirit, na.rm = TRUE),
+    median(low_gdp_countries$Wine, na.rm = TRUE)
+  ),
+  high_gdp_median = c(
+    median(high_gdp_countries$Beer, na.rm = TRUE),
+    median(high_gdp_countries$Spirit, na.rm = TRUE),
+    median(high_gdp_countries$Wine, na.rm = TRUE)
+  )
+) %>%
+  mutate(Difference = high_gdp_median - low_gdp_median)
+
+drinks_visual_data <- drinks_stats %>%
+  rename(
+    `Bottom quarter` = low_gdp_median,
+    `Top quarter` = high_gdp_median
+  ) %>%
+  pivot_longer(
+    cols = `Bottom quarter`:`Top quarter`,
+    names_to = "GDP_Group",
+    values_to = "Median_Servings"
+  )
+
+ggplot(
+  data = drinks_visual_data,
+  mapping = aes(x = Median_Servings, y = Drink)
+) +
+  geom_line(
+    aes(group = Drink),
+    color = "#BC204B"
+  ) +
+  geom_point(
+    aes(color = GDP_Group),
+    size = 3.5
+  ) +
+  scale_color_manual(
+    values = c("#1E407C", "#006D77")
+  ) +
+  labs(
+    title = "Median Drink Servings by GDP per Capita",
+    x = "Median servings",
+    y = "Drink type",
+    color = "GDP per Capita group"
+  ) +
+  theme_bw()
+```
+
+```{r}
+#| label: tbl-drink-medians
+#| tbl-cap: "Median reported servings by drink and GDP group, with the difference between groups."
+
+knitr::kable(
+  drinks_stats,
+  col.names = c("Drink", "Lowest 40", "Highest 40", "Difference"),
+  digits = 1
+)
+```
+
+Median servings were higher for all three beverages in the higher GDP group. Beer had the largest gap at 170 servings, with a median of 188.5 servings in the higher GDP group and 18.5 in the lower GDP group. The gap was 146 servings for wine and 79 for spirits.
+
+### Muslim population share and alcohol consumption
+@fig-muslim-share compares the Muslim share of each country's population with total alcohol consumption.
+```{r}
+#| label: fig-muslim-share
+#| fig-cap: "Total alcohol consumption by percent of population that is Muslim, 2010. Each point represents one country."
+
+muslim_alcohol <- alcohol %>%
+  filter(!is.na(pct_muslim)) %>%
+  mutate(muslim_majority = ifelse(pct_muslim > 50, TRUE, FALSE))
+
+ggplot(
+  data = muslim_alcohol,
+  mapping = aes(
+    x = pct_muslim,
+    y = total_litres_of_pure_alcohol,
+    color = muslim_majority
+  )
+) + 
+  geom_point(
+    size = 1.5,
+    alpha = 0.6
+  ) + 
+  labs(
+    title = "Total Alcohol Consumption by Muslim Population Share",
+    x = "Percent of population Muslim",
+    y = "Total Litres of Alcohol",
+    color = "Religion group"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(size = 14)
+  )
+```
+
+@fig-gdp-religion shows GDP per capita and total alcohol consumption, with each country colored by its majority religion.
+
+```{r}
+#| label: fig-gdp-religion
+#| fig-cap: "Total alcohol consumption by GDP per capita (log scale), colored by majority religion in 2010. Each point represents one country."
+
+gdp_religion <- alcohol %>%
+  filter(!is.na(gdp_pc), !is.na(pct_muslim)) %>%
+  mutate(religion_group = case_when(
+    pct_muslim > 50 ~ "Muslim majority",
+    pct_christian > 50 ~ "Christian majority",
+    TRUE ~ "No majority / other"
+  ))
+
+ggplot(
+  data = gdp_religion,
+  mapping = aes(
+    x = gdp_pc,
+    y = total_litres_of_pure_alcohol,
+    color = religion_group
+  )
+) +
+  geom_point(
+    size = 1.8,
+    alpha = 0.8
+  ) +
+  scale_x_log10(labels = scales::label_dollar()) +
+  labs(
+    title = "Total Alcohol Consumption by GDP and Religion",
+    x = "GDP per Capita (log scale)",
+    y = "Total Litres of Alcohol",
+    color = "Majority religion"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(size = 14)
+  )
+```
+
+Muslim-majority countries reported low alcohol consumption across the range of GDP per capita. Christian-majority countries showed the clearest rise in alcohol consumption as GDP per capita increased. Countries with no majority religion, such as China, India, Japan, and Thailand, were spread across the middle of the chart.
+
+### GDP, alcohol consumption, and life expectancy
+
+@fig-life-expectancy compares mean life expectancy between lower and higher drinking countries within each GDP group.
+
+```{r}
+#| label: fig-life-expectancy
+#| fig-cap: "Mean life expectancy at birth in years by GDP per capita group and alcohol consumption relative to each group’s median."
+
+country_data <- left_join(
+  x = gdp_total_alcohol_consumption,
+  y = wb_raw %>%
+    select(country, life_exp),
+  by = join_by(
+    Country == country
+  ) 
+)
+
+low_gdp <- quantile(country_data$`GDP per Capita`, probs = 1/3)
+high_gdp <- quantile(country_data$`GDP per Capita`, probs = 2/3)
+
+country_by_gdp_level <- country_data %>%
+  mutate(
+    gdp_group = ifelse(
+      `GDP per Capita` <= low_gdp, "Low GDP",
+      ifelse(`GDP per Capita` <= high_gdp, "Middle GDP", "High GDP")
+    ),
+    gdp_group = factor(
+      gdp_group,
+      levels = c("Low GDP", "Middle GDP","High GDP")
+    )
+  )
+
+country_by_alc_level <- country_by_gdp_level %>%
+  group_by(gdp_group) %>%
+  mutate(
+    cutoff = median(`Total Litres of Alcohol`),
+    alc_group = ifelse(
+      `Total Litres of Alcohol` <= cutoff, "Low Alcohol", "High Alcohol"
+    ),
+    alc_group = factor(
+      alc_group,
+      levels = c("Low Alcohol", "High Alcohol")
+    )
+  )
+
+country_total_info <- country_by_alc_level %>%
+  group_by(gdp_group, alc_group) %>%
+  summarize(
+    mean_life_expect = mean(life_exp),
+    countries = n(),
+    .groups = "drop"
+  )
+
+ggplot(
+  data = country_total_info,
+  mapping = aes(
+    x = gdp_group,
+    y = mean_life_expect,
+    fill = alc_group
+  )
+) +
+  geom_bar(
+    stat = "identity",
+    position = "dodge"
+    ) +
+  labs(
+    title = "Mean Life Expectancy By GDP and Alcohol Consumption",
+    x = "GDP per Capita group",
+    y = "Mean Life Expectancy",
+    fill = "Alcohol Consumption"
+    ) +
+  theme_minimal()
+```
+
+Mean life expectancy rose from the low GDP group to the high GDP group at both drinking levels. Within the low and middle GDP groups, higher drinking countries had mean life expectancies that were 2.01 and 1.91 years lower, respectively, than those of lower drinking countries. In the high GDP group, the pattern reversed. Higher drinking countries had a mean life expectancy 0.86 years higher than lower drinking countries.
+
+@fig-life-scatter shows each country's alcohol consumption and life expectancy, colored by World Bank income group.
+
+```{r}
+#| label: fig-life-scatter
+#| fig-cap: "Life expectancy at birth by total alcohol consumption, colored by World Bank income group, 2010."
+
+ggplot(
+  data = alcohol %>% filter(!is.na(income), !is.na(life_exp)),
+  mapping = aes(
+    x = total_litres_of_pure_alcohol,
+    y = life_exp,
+    color = income
+  )
+) +
+  geom_point(
+    size = 1.5,
+    alpha = 0.8
+  ) +
+  labs(
+    title = "Life Expectancy by Alcohol Consumption",
+    x = "Total Litres of Alcohol",
+    y = "Life Expectancy (years)",
+    color = "Income group"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(size = 14)
+  )
+```
+
+Countries were sorted more clearly by income group than by alcohol consumption. High-income countries had the highest life expectancies at every level of drinking.
+
+## Summary
+
+Beer showed the largest gap in median servings between the lowest and highest GDP quarters. The scatterplots showed wide variation in alcohol consumption even among countries with similar GDP per Capita. The life expectancy results also varied by GDP group. Higher drinking countries had lower mean life expectancy in the low and middle GDP groups and higher mean life expectancy in the high GDP group. These comparisons describe patterns across countries and leave open whether drinking affects an individual’s life expectancy. The group summaries also depend on which countries could be matched and where we set the cutoffs.
+
+Religion was also strongly associated with alcohol consumption. Muslim-majority countries had fewer alcohol consumption per person compared to other countries, and stayed low even at high GDP per capita. This helps explain why some wealthy countries reported little or no alcohol consumption. As with the other comparisons, these results describe patterns across countries, not the behavior of individual people.
+
+## References
+
+FiveThirtyEight. (n.d.). *Alcohol consumption* (FiveThirtyEight, n.d.). GitHub. <https://github.com/fivethirtyeight/data/blob/master/alcohol-consumption/drinks.csv>
+
+Pew Research Center. (2015, April 2). *Religious composition by country, 2010–2050* \[Data set\]. <https://www.pewresearch.org/religion/2015/04/02/religious-projection-table/embed/>
+
+World Bank. (n.d.-a). *GDP per capita (current US\$)* (World Bank, n.d.-a). World Development Indicators. <https://data.worldbank.org/indicator/NY.GDP.PCAP.CD>
+
+World Bank. (n.d.-b). *Life expectancy at birth, total (years)* (World Bank, n.d.-a). World Development Indicators. <https://data.worldbank.org/indicator/SP.DYN.LE00.IN>
+
+## Code Appendix
+
+```{r codeAppend, ref.label=knitr::all_labels(), echo=TRUE, eval=FALSE}
+```
